@@ -90,6 +90,8 @@ function CreateEvent() {
   const [customTargetDate, setCustomTargetDate] = useState({ day: 1, month: "Tishrei", year: currentYear });
   const [createdEventId, setCreatedEventId] = useState<string | null>(null);
   const [previousEventId, setPreviousEventId] = useState<string>("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [copiedDuplicateLink, setCopiedDuplicateLink] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -202,6 +204,7 @@ function CreateEvent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setErrorMessage(null);
     try {
       let passingDateStr = "";
       let burialDateStr = "";
@@ -302,9 +305,9 @@ function CreateEvent() {
       localStorage.setItem("organizedEvents", JSON.stringify(orgEvents));
 
       setCreatedEventId(eventId);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error creating/editing event", error);
-      alert("שגיאה, אנא נסה שנית.");
+      setErrorMessage(error?.message || "חלה שגיאה בשמירת האירוע. אנא נסה שנית.");
       setIsSubmitting(false);
     }
   };
@@ -621,6 +624,13 @@ function CreateEvent() {
             </div>
           </section>
 
+          {errorMessage && (
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2" dir="rtl">
+              <span className="text-base">⚠️</span>
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
           <button 
             type="submit" 
             disabled={isSubmitting}
@@ -657,12 +667,13 @@ function CreateEvent() {
                     if (typeof window !== 'undefined') {
                       const url = window.location.origin + '/join?id=' + duplicateWarningEvent.id;
                       navigator.clipboard.writeText(url);
-                      alert('הקישור הועתק בהצלחה!');
+                      setCopiedDuplicateLink(true);
+                      setTimeout(() => setCopiedDuplicateLink(false), 2500);
                     }
                   }}
                   className="w-full flex items-center justify-center bg-blue-50 text-blue-700 font-medium py-3 rounded-xl hover:bg-blue-100 transition-colors"
                 >
-                  העתק קישור להצטרפות במקום לפתוח חדש
+                  {copiedDuplicateLink ? "✓ הקישור הועתק בהצלחה!" : "העתק קישור להצטרפות במקום לפתוח חדש"}
                 </button>
                 <button
                   type="button"

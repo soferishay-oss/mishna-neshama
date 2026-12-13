@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronRight, Loader2, BookOpen, MessageSquareText, Bookmark, Type, Printer, ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { SEFARIA_NAMES, getHebrewChapter } from "@/lib/tractates";
+import { SEFARIA_NAMES, getHebrewChapter, getSefariaCommentaryBook, normalizeSefariaCommentary, CommentaryKey } from "@/lib/tractates";
 import { isMockMode, db } from "@/lib/firebase";
 import { ref, update, get } from "firebase/database";
 
@@ -16,11 +16,12 @@ export default function StudyPage() {
   const chapterIndex = parseInt(chapter as string, 10);
   
   const [textLines, setTextLines] = useState<string[]>([]);
+  const [kehatiLines, setKehatiLines] = useState<string[][]>([]);
   const [bartenuraLines, setBartenuraLines] = useState<string[][]>([]);
   const [rambamLines, setRambamLines] = useState<string[][]>([]);
   const [tosafotLines, setTosafotLines] = useState<string[][]>([]);
   
-  const [activeCommentary, setActiveCommentary] = useState<'none' | 'bartenura' | 'rambam' | 'tosafot'>('none');
+  const [activeCommentary, setActiveCommentary] = useState<'none' | CommentaryKey>('none');
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -124,23 +125,26 @@ export default function StudyPage() {
         setTextLines(fetchedText);
 
         // Fetch Commentaries Concurrently
-        const fetchCommentary = async (commentator: string) => {
+        const fetchCommentary = async (commentator: string): Promise<string[][]> => {
           try {
-            const res = await fetch(`https://www.sefaria.org/api/texts/${commentator}_on_Mishnah_${sefariaName}.${chapterIndex + 1}.1-${fetchedText.length}?context=0`);
+            const commentaryBook = getSefariaCommentaryBook(commentator, sefariaName);
+            const res = await fetch(`https://www.sefaria.org/api/texts/${encodeURIComponent(commentaryBook)}.${chapterIndex + 1}.1-${fetchedText.length}?context=0`);
             const data = await res.json();
-            return (data && data.he && data.he.length > 0) ? data.he : [];
+            return normalizeSefariaCommentary(data?.he, fetchedText.length);
           } catch (e) {
             console.warn(`Could not fetch ${commentator}`, e);
             return [];
           }
         };
 
-        const [bartenuraRes, rambamRes, tosafotRes] = await Promise.all([
+        const [kehatiRes, bartenuraRes, rambamRes, tosafotRes] = await Promise.all([
+          fetchCommentary('Kehati'),
           fetchCommentary('Bartenura'),
           fetchCommentary('Rambam'),
           fetchCommentary('Tosafot_Yom_Tov')
         ]);
 
+        setKehatiLines(kehatiRes);
         setBartenuraLines(bartenuraRes);
         setRambamLines(rambamRes);
         setTosafotLines(tosafotRes);
@@ -222,6 +226,15 @@ export default function StudyPage() {
               ברטנורא
             </button>
           )}
+          {kehatiLines.length > 0 && (
+            <button 
+              onClick={() => setActiveCommentary(activeCommentary === 'kehati' ? 'none' : 'kehati')}
+              className={`px-3 py-1.5 rounded-lg font-bold text-xs transition ${activeCommentary === 'kehati' ? 'bg-amber-100 text-amber-800' : 'text-slate-500 hover:bg-slate-100'}`}
+              title="פירוש קהתי"
+            >
+              קהתי
+            </button>
+          )}
           {rambamLines.length > 0 && (
             <button 
               onClick={() => setActiveCommentary(activeCommentary === 'rambam' ? 'none' : 'rambam')}
@@ -277,7 +290,7 @@ export default function StudyPage() {
                const cleanText = line.replace(/<\/?[^>]+(>|$)/g, "");
                const mishnaLetter = getHebrewChapter(index);
                
-               const commentsRaw = activeCommentary === 'bartenura' ? bartenuraLines[index] : activeCommentary === 'rambam' ? rambamLines[index] : activeCommentary === 'tosafot' ? tosafotLines[index] : [];
+               const commentsRaw = activeCommentary === 'kehati' ? kehatiLines[index] : activeCommentary === 'bartenura' ? bartenuraLines[index] : activeCommentary === 'rambam' ? rambamLines[index] : activeCommentary === 'tosafot' ? tosafotLines[index] : [];
                const comments = Array.isArray(commentsRaw) ? commentsRaw : commentsRaw ? [commentsRaw] : [];
 
                return (
@@ -308,9 +321,9 @@ export default function StudyPage() {
                      
                      {/* Commentary section */}
                      {activeCommentary !== 'none' && comments.length > 0 && (
-                       <div className="mt-4 bg-amber-50/50 border border-amber-100 rounded-2xl p-5 space-y-3 shadow-inner">
+                       <div className={`mt-4 bg-amber-50/50 border border-amber-100 rounded-2xl p-5 space-y-3 shadow-inner ${activeCommentary === 'kehati' ? 'kehati-commentary' : ''}`}>
                          <div className="text-sm font-bold text-amber-800 border-b border-amber-200 pb-2 mb-3">
-                           {activeCommentary === 'bartenura' ? "רע\"ב:" : activeCommentary === 'rambam' ? "רמב\"ם:" : "תוספות יום טוב:"}
+                           {activeCommentary === 'kehati' ? "קהתי:" : activeCommentary === 'bartenura' ? "רע\"ב:" : activeCommentary === 'rambam' ? "רמב\"ם:" : "תוספות יום טוב:"}
                          </div>
                          {comments.map((comment, cIdx) => (
                            <div key={cIdx} className="leading-relaxed text-slate-700 text-justify transition-all duration-300" style={{ fontSize: `${textSize * 0.8}rem` }} dangerouslySetInnerHTML={{ __html: comment }} />

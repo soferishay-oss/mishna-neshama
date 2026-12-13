@@ -61,3 +61,23 @@ export function getHebrewChapter(num: number): string {
   const letters = ["א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט", "י", "יא", "יב", "יג", "יד", "טו", "טז", "יז", "יח", "יט", "כ", "כא", "כב", "כג", "כד", "כה", "כו", "כז", "כח", "כט", "ל"];
   return letters[num] || (num + 1).toString();
 }
+
+export type CommentaryKey = 'kehati' | 'bartenura' | 'rambam' | 'tosafot';
+
+export function getSefariaCommentaryBook(commentator: string, sefariaTractateName: string): string {
+  if (sefariaTractateName === 'Avot') {
+    return `${commentator}_on_Pirkei_Avot`;
+  }
+  if (commentator === 'Kehati' && sefariaTractateName === 'Taanit') {
+    return "Kehati_on_Mishnah_Ta'anit";
+  }
+  return `${commentator}_on_Mishnah_${sefariaTractateName}`;
+}
+
+export function normalizeSefariaCommentary(he: unknown, mishnaCount: number): string[][] {
+  if (!Array.isArray(he) || he.length === 0) return [];
+  if (mishnaCount === 1 && !Array.isArray(he[0])) {
+    return [he as string[]];
+  }
+  return he.map((item) => (Array.isArray(item) ? item : item ? [String(item)] : []));
+}
